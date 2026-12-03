@@ -108,6 +108,25 @@ packages:
     publish_workflow: release_publish.yml
     publish_timeout_minutes: 10
     publish_inputs: {}
+  aws-marketplace:
+    package_type: ami
+    package_display_name: "AWS Marketplace AMI"
+    description: |
+      Redis Open Source AMI for the AWS Marketplace listing.
+      8.2.x GA releases only; waits for the debian package to be published.
+    repo: redis-developer/oss-marketplace
+    # one fixed release branch: main
+    ref: main
+    needs:
+      - debian
+    build_workflow: release_build_and_test.yml
+    # packer build plus a 15+ minute smoke test
+    build_timeout_minutes: 90
+    build_inputs: {}
+    publish_internal_release: no
+    publish_workflow: release_publish.yml
+    publish_timeout_minutes: 20
+    publish_inputs: {}
   clientimage:
     repo: redis-developer/cae-client-testing
     ref: main

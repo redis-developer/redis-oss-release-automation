@@ -27,6 +27,7 @@ class PackageType(str, Enum):
     SNAP = "snap"
     CLIENTIMAGE = "clientimage"
     CLIENTTEST = "clienttest"
+    AMI = "ami"
 
 
 class HomebrewChannel(str, Enum):

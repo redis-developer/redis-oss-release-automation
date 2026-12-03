@@ -5,6 +5,7 @@ Package-specific tree factories and factory functions.
 import logging
 from typing import Dict, Optional, Union
 
+from redis_release.bht.tree_factory_ami import AmiFactory
 from redis_release.bht.tree_factory_cli_static import CliStaticFactory
 from redis_release.bht.tree_factory_clientimage import ClientImageFactory
 from redis_release.bht.tree_factory_clienttest import ClientTestFactory
@@ -34,6 +35,7 @@ _FACTORIES: Dict[PackageType, GenericPackageFactory] = {
     PackageType.SNAP: SnapFactory(),
     PackageType.CLIENTIMAGE: ClientImageFactory(),
     PackageType.CLIENTTEST: ClientTestFactory(),
+    PackageType.AMI: AmiFactory(),
 }
 
 _DEFAULT_FACTORY = GenericPackageFactory()
