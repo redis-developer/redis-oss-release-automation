@@ -2,7 +2,7 @@
 
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Iterator, List, Tuple, Union
+from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple, Union
 from unittest.mock import MagicMock
 
 import pytest
@@ -24,6 +24,9 @@ from redis_release.state_slack import (
 
 CONFIG_PATH = Path(__file__).resolve().parents[2] / "config.yaml"
 
+Blocks = List[Optional[Dict[str, Any]]]
+PrinterFactory = Callable[[SlackFormat], Tuple[SlackStatePrinter, MagicMock]]
+
 
 def _all_succeeded(
     self: DisplayModelGeneric, package: Package, workflow: Workflow
@@ -38,16 +41,18 @@ def _all_succeeded(
 
 
 @pytest.fixture
-def printer() -> Iterator[MagicMock]:
-    def make(slack_format: SlackFormat) -> SlackStatePrinter:
-        p = SlackStatePrinter("xoxb-test", "C123", slack_format=slack_format)
-        p.client = MagicMock()
-        p.client.chat_postMessage.return_value = {"ts": "1.0", "channel": "C123"}
-        created.append(p)
-        return p
-
+def printer() -> Iterator[PrinterFactory]:
     created: List[SlackStatePrinter] = []
-    yield make  # type: ignore[misc]
+
+    def make(slack_format: SlackFormat) -> Tuple[SlackStatePrinter, MagicMock]:
+        p = SlackStatePrinter("xoxb-test", "C123", slack_format=slack_format)
+        client = MagicMock()
+        client.chat_postMessage.return_value = {"ts": "1.0", "channel": "C123"}
+        p.client = client
+        created.append(p)
+        return p, client
+
+    yield make
     for p in created:
         p.stop()
 
@@ -63,10 +68,12 @@ def _full_release_state() -> ReleaseState:
 
 @pytest.mark.parametrize("slack_format", list(SlackFormat))
 def test_full_release_fits_block_limit(
-    printer, monkeypatch: pytest.MonkeyPatch, slack_format: SlackFormat
+    printer: PrinterFactory,
+    monkeypatch: pytest.MonkeyPatch,
+    slack_format: SlackFormat,
 ) -> None:
     monkeypatch.setattr(DisplayModelGeneric, "get_workflow_status", _all_succeeded)
-    p = printer(slack_format)
+    p, _ = printer(slack_format)
 
     blocks = [b for b in p.make_blocks(_full_release_state()) if b is not None]
 
@@ -74,30 +81,30 @@ def test_full_release_fits_block_limit(
 
 
 def test_fit_block_limit_truncates_with_note() -> None:
-    blocks = [{"type": "divider"} for _ in range(SLACK_MAX_BLOCKS + 10)]
+    blocks: Blocks = [{"type": "divider"} for _ in range(SLACK_MAX_BLOCKS + 10)]
 
-    result = fit_block_limit(blocks)  # type: ignore[arg-type]
+    result = fit_block_limit(blocks)
 
     assert len(result) == SLACK_MAX_BLOCKS
     note = result[-1]
-    assert note is not None and note["type"] == "context"
+    assert note["type"] == "context"
     assert "11 more blocks omitted" in note["elements"][0]["text"]
 
 
 def test_fit_block_limit_drops_none_and_keeps_small_lists() -> None:
-    blocks = [{"type": "divider"}, None, {"type": "divider"}]
+    blocks: Blocks = [{"type": "divider"}, None, {"type": "divider"}]
 
     assert fit_block_limit(blocks) == [{"type": "divider"}, {"type": "divider"}]
 
 
-def test_update_message_sends_at_most_limit(printer) -> None:
-    p = printer(SlackFormat.DEFAULT)
-    blocks = [{"type": "divider"} for _ in range(SLACK_MAX_BLOCKS * 2)]
+def test_update_message_sends_at_most_limit(printer: PrinterFactory) -> None:
+    p, client = printer(SlackFormat.DEFAULT)
+    blocks: Blocks = [{"type": "divider"} for _ in range(SLACK_MAX_BLOCKS * 2)]
 
-    p.update_message(blocks)  # type: ignore[arg-type]
-    p.update_message(blocks)  # type: ignore[arg-type]
+    p.update_message(blocks)
+    p.update_message(blocks)
 
-    posted = p.client.chat_postMessage.call_args.kwargs["blocks"]
-    updated = p.client.chat_update.call_args.kwargs["blocks"]
+    posted = client.chat_postMessage.call_args.kwargs["blocks"]
+    updated = client.chat_update.call_args.kwargs["blocks"]
     assert len(posted) == SLACK_MAX_BLOCKS
     assert len(updated) == SLACK_MAX_BLOCKS

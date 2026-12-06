@@ -7,7 +7,7 @@ import threading
 from datetime import datetime, timezone
 from queue import Queue
 from time import sleep
-from typing import Any, Dict, List, Optional, Set, Tuple, Union
+from typing import Any, Dict, List, Optional, Sequence, Set, Tuple, Union
 
 from slack_sdk import WebClient
 from slack_sdk.errors import SlackApiError
@@ -34,10 +34,10 @@ logger = logging.getLogger(__name__)
 
 
 def fit_block_limit(
-    blocks: List[Optional[Dict[str, Any]]],
-) -> List[Optional[Dict[str, Any]]]:
+    blocks: Sequence[Optional[Dict[str, Any]]],
+) -> List[Dict[str, Any]]:
     """Drop None blocks and truncate to SLACK_MAX_BLOCKS with an omission note."""
-    filtered: List[Optional[Dict[str, Any]]] = [b for b in blocks if b is not None]
+    filtered = [b for b in blocks if b is not None]
     if len(filtered) <= SLACK_MAX_BLOCKS:
         return filtered
 
@@ -421,7 +421,7 @@ class SlackStatePrinter:
         if text is None:
             text = "Release Status"
 
-        blocks = fit_block_limit(blocks)
+        slack_blocks = fit_block_limit(blocks)
 
         try:
             if self.message_ts is None:
@@ -429,7 +429,7 @@ class SlackStatePrinter:
                 kwargs: Dict[str, Any] = {
                     "channel": self.channel_id,
                     "text": text,
-                    "blocks": blocks,
+                    "blocks": slack_blocks,
                 }
 
                 # Add thread parameters if thread_ts is set
@@ -455,7 +455,7 @@ class SlackStatePrinter:
                     channel=self.channel_id,
                     ts=self.message_ts,
                     text=text,
-                    blocks=blocks,
+                    blocks=slack_blocks,
                 )
                 logger.debug(f"Updated Slack message ts={self.message_ts}")
 
