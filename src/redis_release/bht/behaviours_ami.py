@@ -40,7 +40,9 @@ class DetectReleaseTypeAmi(LoggingAction):
 
         if self.package_meta.release_type is not None:
             result = Status.SUCCESS
-            self.feedback_message = f"Release type for AMI (from state): {self.package_meta.release_type}"
+            self.feedback_message = (
+                f"Release type for AMI (from state): {self.package_meta.release_type}"
+            )
         elif self.release_version is not None and self.release_version.is_ga:
             self.package_meta.release_type = ReleaseType.PUBLIC
             result = Status.SUCCESS
