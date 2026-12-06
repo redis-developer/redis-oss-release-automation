@@ -17,6 +17,9 @@ from redis_release.github_client_async import get_workflow_link
 # Max number of slack status messages in queue
 MAX_QUEUE_SIZE = 10
 
+# Slack rejects messages with more blocks than this (invalid_blocks)
+SLACK_MAX_BLOCKS = 50
+
 from .bht.state import Package, ReleaseState, Workflow, WorkflowConclusion
 from .models import PackageType, ReleaseType, SlackFormat
 from .state_display import (
@@ -28,6 +31,33 @@ from .state_display import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+def fit_block_limit(
+    blocks: List[Optional[Dict[str, Any]]],
+) -> List[Optional[Dict[str, Any]]]:
+    """Drop None blocks and truncate to SLACK_MAX_BLOCKS with an omission note."""
+    filtered: List[Optional[Dict[str, Any]]] = [b for b in blocks if b is not None]
+    if len(filtered) <= SLACK_MAX_BLOCKS:
+        return filtered
+
+    kept = filtered[: SLACK_MAX_BLOCKS - 1]
+    omitted = len(filtered) - len(kept)
+    logger.warning(
+        f"Slack message has {len(filtered)} blocks, truncating to {SLACK_MAX_BLOCKS}"
+    )
+    kept.append(
+        {
+            "type": "context",
+            "elements": [
+                {
+                    "type": "mrkdwn",
+                    "text": f"_{omitted} more blocks omitted (Slack {SLACK_MAX_BLOCKS}-block limit)_",
+                }
+            ],
+        }
+    )
+    return kept
 
 
 def init_slack_printer(
@@ -391,6 +421,8 @@ class SlackStatePrinter:
         if text is None:
             text = "Release Status"
 
+        blocks = fit_block_limit(blocks)
+
         try:
             if self.message_ts is None:
                 # Post new message
@@ -419,13 +451,11 @@ class SlackStatePrinter:
                 self.log_message_url()
             else:
                 # Update existing message
-                # Filter out None values for Slack API compatibility
-                filtered_blocks = [b for b in blocks if b is not None]
                 self.client.chat_update(
                     channel=self.channel_id,
                     ts=self.message_ts,
                     text=text,
-                    blocks=filtered_blocks,
+                    blocks=blocks,
                 )
                 logger.debug(f"Updated Slack message ts={self.message_ts}")
 
@@ -517,8 +547,6 @@ class SlackStatePrinter:
                 self.blocks_append(
                     blocks, self.make_package_result_blocks(package_name, state)
                 )
-
-            blocks.append({"type": "divider"})
 
         self.blocks_prepend(
             blocks, self.make_header_blocks(state, all_workflow_statuses)
