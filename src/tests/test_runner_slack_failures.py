@@ -1,5 +1,6 @@
 """Slack reporting must not stop release execution or hide release errors."""
 
+from typing import Tuple, cast
 from unittest.mock import MagicMock, Mock
 
 import pytest
@@ -13,8 +14,11 @@ from redis_release.models import ReleaseArgs, SlackArgs
 from redis_release.state_slack import SlackStatePrinter
 
 
+RunnerSetup = Tuple[Config, ReleaseArgs, MagicMock, Mock]
+
+
 @pytest.fixture
-def setup_runner(monkeypatch):
+def setup_runner(monkeypatch: pytest.MonkeyPatch) -> RunnerSetup:
     state = ReleaseState()
     manager = MagicMock()
     manager.__enter__.return_value = manager
@@ -46,9 +50,11 @@ def setup_runner(monkeypatch):
         RuntimeError("initialization failed"),
     ],
 )
-def test_initialization_failure_allows_release(setup_runner, error, caplog):
+def test_initialization_failure_allows_release(
+    setup_runner: RunnerSetup, error: Exception, caplog: pytest.LogCaptureFixture
+) -> None:
     config, args, manager, printer = setup_runner
-    runner.init_slack_printer.side_effect = error
+    cast(Mock, runner.init_slack_printer).side_effect = error
     with runner.initialize_tree_and_state(config, args, storage=Mock()) as (tree, _):
         tree.tick()
         tree.tick()
@@ -56,10 +62,12 @@ def test_initialization_failure_allows_release(setup_runner, error, caplog):
     assert manager.sync.call_count == 3
     assert "continuing without Slack reporting" in caplog.text
     printer.add_status.assert_not_called()
-    runner.print_state.assert_called_once()
+    cast(Mock, runner.print_state).assert_called_once()
 
 
-def test_tick_failure_allows_later_tick_and_report(setup_runner, caplog):
+def test_tick_failure_allows_later_tick_and_report(
+    setup_runner: RunnerSetup, caplog: pytest.LogCaptureFixture
+) -> None:
     config, args, manager, printer = setup_runner
     printer.add_status.side_effect = [ValueError("table too large"), None, None]
     with runner.initialize_tree_and_state(config, args, storage=Mock()) as (tree, _):
@@ -73,14 +81,18 @@ def test_tick_failure_allows_later_tick_and_report(setup_runner, caplog):
 
 
 @pytest.mark.parametrize("release_fails", [False, True])
-def test_final_report_failure_stops_real_worker(setup_runner, release_fails):
+def test_final_report_failure_stops_real_worker(
+    setup_runner: RunnerSetup, release_fails: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
     config, args, manager, _ = setup_runner
     printer = SlackStatePrinter("unused", "CTEST")
-    printer.make_blocks = Mock(side_effect=ValueError("table too large"))
-    runner.init_slack_printer.return_value = printer
+    monkeypatch.setattr(
+        printer, "make_blocks", Mock(side_effect=ValueError("table too large"))
+    )
+    cast(Mock, runner.init_slack_printer).return_value = printer
     try:
 
-        def run():
+        def run() -> None:
             with runner.initialize_tree_and_state(config, args, storage=Mock()):
                 if release_fails:
                     raise RuntimeError("original release failure")
@@ -92,13 +104,15 @@ def test_final_report_failure_stops_real_worker(setup_runner, release_fails):
             run()
         assert not printer._queue_thread.is_alive()
         assert manager.state.meta.ephemeral.last_ended_at is not None
-        runner.print_state.assert_called_once()
+        cast(Mock, runner.print_state).assert_called_once()
     finally:
         if printer._queue_thread.is_alive():
             printer.stop()
 
 
-def test_state_sync_failure_still_propagates_and_stops_printer(setup_runner):
+def test_state_sync_failure_still_propagates_and_stops_printer(
+    setup_runner: RunnerSetup,
+) -> None:
     config, args, manager, printer = setup_runner
     manager.sync.side_effect = RuntimeError("storage unavailable")
     with pytest.raises(RuntimeError, match="storage unavailable"):
@@ -107,11 +121,13 @@ def test_state_sync_failure_still_propagates_and_stops_printer(setup_runner):
     printer.stop.assert_called_once()
 
 
-def test_stop_failure_does_not_mask_release_failure(setup_runner, caplog):
+def test_stop_failure_does_not_mask_release_failure(
+    setup_runner: RunnerSetup, caplog: pytest.LogCaptureFixture
+) -> None:
     config, args, manager, printer = setup_runner
     printer.stop.side_effect = RuntimeError("stop failed")
     with pytest.raises(RuntimeError, match="original release failure"):
         with runner.initialize_tree_and_state(config, args, storage=Mock()):
             raise RuntimeError("original release failure")
     assert "Failed to stop Slack printer" in caplog.text
-    runner.print_state.assert_called_once()
+    cast(Mock, runner.print_state).assert_called_once()
