@@ -673,5 +673,65 @@ class TestStateSyncerWithArgs:
         assert syncer.state.packages["redis"].meta.ephemeral.force_rebuild is True
 
 
+class TestLoadedStateGainsNewPackages:
+    """A state saved before a package was added to config picks it up on load."""
+
+    @staticmethod
+    def _config(*names: str) -> Config:
+        return Config(
+            version=1,
+            packages={
+                name: PackageConfig(
+                    repo=f"test/{name}",
+                    package_type=PackageType.DEBIAN,
+                    build_workflow=f"{name}-build.yml",
+                    publish_workflow=f"{name}-publish.yml",
+                )
+                for name in names
+            },
+        )
+
+    def _saved_storage(self) -> InMemoryStateStorage:
+        old = ReleaseState.from_config(self._config("debian"))
+        old.meta.tag = "8.2.12"
+        assert old.packages["debian"].publish is not None
+        old.packages["debian"].publish.result = {"published": True}
+        storage = InMemoryStateStorage()
+        storage.put("8.2.12", json.loads(old.model_dump_json()))
+        return storage
+
+    def test_new_package_added_and_existing_kept(self) -> None:
+        storage = self._saved_storage()
+        args = ReleaseArgs(release_tag="8.2.12", force_rebuild=[])
+        syncer = StateManager(
+            storage=storage, config=self._config("debian", "ami"), args=args
+        )
+
+        state = syncer.state
+        assert set(state.packages) == {"debian", "ami"}
+        debian_publish = state.packages["debian"].publish
+        assert debian_publish is not None
+        assert debian_publish.result == {"published": True}
+        assert state.packages["ami"].build.workflow_file == "ami-build.yml"
+        assert state.packages["ami"].build.result is None
+
+    def test_args_apply_to_added_package(self) -> None:
+        storage = self._saved_storage()
+        args = ReleaseArgs(release_tag="8.2.12", force_rebuild=["ami"])
+        syncer = StateManager(
+            storage=storage, config=self._config("debian", "ami"), args=args
+        )
+
+        assert syncer.state.packages["ami"].meta.ephemeral.force_rebuild is True
+        assert syncer.state.packages["debian"].meta.ephemeral.force_rebuild is False
+
+    def test_package_removed_from_config_stays_in_state(self) -> None:
+        storage = self._saved_storage()
+        args = ReleaseArgs(release_tag="8.2.12", force_rebuild=[])
+        syncer = StateManager(storage=storage, config=self._config("ami"), args=args)
+
+        assert set(syncer.state.packages) == {"debian", "ami"}
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

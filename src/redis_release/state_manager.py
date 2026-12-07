@@ -215,9 +215,20 @@ class StateManager:
                 self._state = self.default_state()
             else:
                 self._state = loaded
+                self._add_missing_packages(self._state)
                 self.apply_args(self._state)
             logger.debug(pretty_repr(self._state))
         return self._state
+
+    def _add_missing_packages(self, state: ReleaseState) -> None:
+        """Add packages that were added to config after this state was saved."""
+        missing = [name for name in self.config.packages if name not in state.packages]
+        if not missing:
+            return
+        defaults = ReleaseState.from_config(self.config)
+        for name in missing:
+            logger.info(f"Adding package {name} from config to loaded state")
+            state.packages[name] = defaults.packages[name]
 
     def default_state(self) -> ReleaseState:
         """Create default state from config."""
