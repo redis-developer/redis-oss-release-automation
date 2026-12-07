@@ -67,7 +67,14 @@ redis-release release 8.2.0 --force-release-type internal
 ```bash
 # Check release status
 redis-release status 8.2.0
+
+# Post status as a reply to an existing Slack message (uses SLACK_BOT_TOKEN)
+redis-release status 8.12.1 --slack --slack-channel-id C1234567890 \
+  --slack-thread-ts 1796400000.123456
 ```
+
+Use the parent message's timestamp for `--slack-thread-ts`. Without this option,
+`status --slack` posts a new channel message.
 
 Slack release reports use tables by default: a Packages table (including Homebrew
 Formula Tests and Client Test Image) and a Tests table for client tests. Build and
