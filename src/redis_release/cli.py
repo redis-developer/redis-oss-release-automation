@@ -183,7 +183,7 @@ def release(
     slack_format: Optional[str] = typer.Option(
         None,
         "--slack-format",
-        help="Slack message format to use. Available: default, compact",
+        help="Slack message format: table (default), default or compact (legacy; may exceed Slack block limits)",
     ),
     log_file: Optional[str] = typer.Option(
         None,
@@ -266,7 +266,7 @@ def status(
     slack_format: Optional[str] = typer.Option(
         None,
         "--slack-format",
-        help="Slack message format to use. Available: default, compact",
+        help="Slack message format: table (default), default or compact (legacy; may exceed Slack block limits)",
     ),
     log_file: Optional[str] = typer.Option(
         None,
@@ -421,9 +421,9 @@ def slack_bot(
         help="Only process messages from these channel IDs (can be specified multiple times)",
     ),
     slack_format: str = typer.Option(
-        "default",
+        "table",
         "--slack-format",
-        help="Slack message format: 'default' or 'compact'",
+        help="Slack message format: table (default), default or compact (legacy; may exceed Slack block limits)",
     ),
     log_file: Optional[str] = typer.Option(
         None,

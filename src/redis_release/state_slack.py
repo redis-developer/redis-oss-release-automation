@@ -30,12 +30,36 @@ from .state_display import (
 logger = logging.getLogger(__name__)
 
 
+def table_cell(text: str, url: Optional[str] = None) -> Dict[str, Any]:
+    """Build a Slack table cell, optionally linking its text to a workflow."""
+    if url:
+        return {
+            "type": "rich_text",
+            "elements": [
+                {
+                    "type": "rich_text_section",
+                    "elements": [{"type": "link", "text": text, "url": url}],
+                }
+            ],
+        }
+    return {"type": "raw_text", "text": text}
+
+
+def table_cell_text(cell: Dict[str, Any]) -> str:
+    """Extract visible text for table limit validation and previews."""
+    if cell["type"] == "raw_text":
+        return str(cell["text"])
+    return "".join(
+        e["text"] for section in cell["elements"] for e in section["elements"]
+    )
+
+
 def init_slack_printer(
     slack_token: Optional[str],
     slack_channel_id: Optional[str],
     thread_ts: Optional[str] = None,
     reply_broadcast: bool = False,
-    slack_format: SlackFormat = SlackFormat.DEFAULT,
+    slack_format: SlackFormat = SlackFormat.TABLE,
     state: Optional[ReleaseState] = None,
     state_name: Optional[str] = None,
 ) -> "SlackStatePrinter":
@@ -46,7 +70,7 @@ def init_slack_printer(
         slack_channel_id: Slack channel ID to post to
         thread_ts: Optional thread timestamp to post messages in a thread
         reply_broadcast: If True and thread_ts is set, also show in main channel
-        slack_format: Slack message format (default or compact)
+        slack_format: Slack message format (table by default; default and compact are legacy formats)
         state: Optional release state to post initial message to create the thread
         state_name: Optional state name to include in the message
 
@@ -104,7 +128,7 @@ class SlackStatePrinter:
         slack_channel_id: str,
         thread_ts: Optional[str] = None,
         reply_broadcast: bool = False,
-        slack_format: SlackFormat = SlackFormat.DEFAULT,
+        slack_format: SlackFormat = SlackFormat.TABLE,
         state_name: Optional[str] = None,
     ):
         """Initialize the Slack printer.
@@ -114,7 +138,7 @@ class SlackStatePrinter:
             slack_channel_id: Slack channel ID to post messages to
             thread_ts: Optional thread timestamp to post messages in a thread
             reply_broadcast: If True and thread_ts is set, also show in main channel
-            slack_format: Slack message format (default or compact)
+            slack_format: Slack message format (table by default; default and compact are legacy formats)
             state_name: Optional state name to include in the message
         """
         self.client = WebClient(token=slack_token)
@@ -438,6 +462,9 @@ class SlackStatePrinter:
 
     def make_blocks(self, state: ReleaseState) -> List[Optional[Dict[str, Any]]]:
         """Assemble all blocks for the Slack message."""
+        if self.slack_format == SlackFormat.TABLE:
+            return self.make_table_blocks(state)
+
         blocks: List[Optional[Dict[str, Any]]] = []
 
         self.blocks_append(blocks, self.make_custom_build_blocks(state))
@@ -524,6 +551,123 @@ class SlackStatePrinter:
             blocks, self.make_header_blocks(state, all_workflow_statuses)
         )
 
+        return blocks
+
+    def make_table_workflow_cell(
+        self, package: Package, workflow: Optional[Workflow], status: StepStatus
+    ) -> Dict[str, Any]:
+        if workflow is None:
+            return table_cell("—")
+        return table_cell(
+            self.get_step_status_emoji_with_name(status),
+            get_workflow_link(package.meta.repo, workflow.run_id),
+        )
+
+    def make_table_package_row(
+        self, package_name: str, package: Package
+    ) -> Tuple[List[Dict[str, Any]], Set[StepStatus]]:
+        """Render a package or client test without changing release state."""
+        model = get_display_model(package.meta)
+        is_test = package.meta.package_type == PackageType.CLIENTTEST
+        name = model.get_package_name(package) or package_name.capitalize()
+        if package.meta.release_type == ReleaseType.PUBLIC:
+            name += " · public"
+        statuses: Set[StepStatus] = set()
+        cells = []
+        details = []
+        for label, workflow in (
+            ("Test" if is_test else "Build", package.build),
+            ("Publish", package.publish),
+        ):
+            status = StepStatus.NOT_STARTED
+            if workflow is not None:
+                status, steps = model.get_workflow_status(package, workflow)
+                statuses.add(status)
+                if status not in (StepStatus.SUCCEEDED, StepStatus.NOT_STARTED):
+                    current = next(
+                        (
+                            s
+                            for s in steps
+                            if isinstance(s, Step) and s.status != StepStatus.SUCCEEDED
+                        ),
+                        None,
+                    )
+                    if current:
+                        detail = f"{label}: {current.name}"
+                        if current.message:
+                            detail += f" ({current.message})"
+                        details.append(detail)
+            cells.append(self.make_table_workflow_cell(package, workflow, status))
+
+        if package.meta.ephemeral.skip_message and statuses == {StepStatus.NOT_STARTED}:
+            cells = [table_cell("⚪ Skipped"), table_cell("—")]
+            details = [package.meta.ephemeral.skip_message]
+        if (
+            package.meta.package_type == PackageType.CLIENTIMAGE
+            and package.build.result
+        ):
+            image = package.build.result.get("client_test_image")
+            if image:
+                details.append(str(image))
+        return [
+            table_cell(name),
+            *(cells[:1] if is_test else cells),
+            table_cell("\n".join(details) or "—"),
+        ], statuses
+
+    def make_table_blocks(self, state: ReleaseState) -> List[Optional[Dict[str, Any]]]:
+        """Render packages and client tests in separate, bounded Slack tables."""
+        package_rows = [
+            [table_cell(name) for name in ("Package", "Build", "Publish", "Details")]
+        ]
+        test_rows = [[table_cell(name) for name in ("Test", "Status", "Details")]]
+        statuses: Set[StepStatus] = set()
+        for name, package in state.packages.items():
+            row, package_statuses = self.make_table_package_row(name, package)
+            statuses.update(package_statuses)
+            rows = (
+                test_rows
+                if package.meta.package_type == PackageType.CLIENTTEST
+                else package_rows
+            )
+            rows.append(row)
+
+        groups = [
+            (title, rows)
+            for title, rows in (("Packages", package_rows), ("Tests", test_rows))
+            if len(rows) > 1
+        ]
+        for title, rows in groups:
+            if len(rows) > 100:
+                raise ValueError(
+                    f"{title} table has {len(rows)} rows; Slack allows 100 including the header"
+                )
+        characters = sum(
+            len(table_cell_text(cell))
+            for _, rows in groups
+            for row in rows
+            for cell in row
+        )
+        if characters > 10000:
+            raise ValueError(
+                f"Tables have {characters} characters; Slack allows 10000 per message"
+            )
+
+        blocks = self.make_header_blocks(state, statuses)
+        blocks.extend(self.make_custom_build_blocks(state))
+        for title, rows in groups:
+            blocks.append(
+                {"type": "header", "text": {"type": "plain_text", "text": title}}
+            )
+            blocks.append(
+                {
+                    "type": "table",
+                    "column_settings": [{"is_wrapped": True}]
+                    + [{} for _ in rows[0][1:-1]]
+                    + [{"is_wrapped": True}],
+                    "rows": rows,
+                }
+            )
         return blocks
 
     def make_package_details_blocks(
