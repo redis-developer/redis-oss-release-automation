@@ -67,7 +67,24 @@ redis-release release 8.2.0 --force-release-type internal
 ```bash
 # Check release status
 redis-release status 8.2.0
+
+# Post status as a reply to an existing Slack message (uses SLACK_BOT_TOKEN)
+redis-release status 8.12.1 --slack --slack-channel-id C1234567890 \
+  --slack-thread-ts 1796400000.123456
 ```
+
+Use the parent message's timestamp for `--slack-thread-ts`. Without this option,
+`status --slack` posts a new channel message.
+
+Slack release reports use tables by default: a Packages table (including Homebrew
+Formula Tests and Client Test Image) and a Tests table for client tests. Build and
+Publish appear in separate columns, with links to workflow runs.
+
+Use `--slack-format table` to select this explicitly. The legacy formats remain
+available as `--slack-format default` and `--slack-format compact`, but can exceed
+Slack's 50-block message limit for larger releases. Tables are validated against
+100 rows per table (including headers) and 10,000 characters across table cells
+per message; oversized reports raise an error instead of omitting entries.
 
 ## Troubleshooting
 

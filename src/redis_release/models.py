@@ -55,6 +55,7 @@ class ReleaseType(str, Enum):
 class SlackFormat(str, Enum):
     """Slack message format enumeration."""
 
+    TABLE = "table"
     DEFAULT = "default"
     COMPACT = "compact"
 
@@ -124,4 +125,4 @@ class SlackArgs(BaseModel):
     channel_id: Optional[str] = None
     thread_ts: Optional[str] = None
     reply_broadcast: bool = False
-    format: SlackFormat = SlackFormat.DEFAULT
+    format: SlackFormat = SlackFormat.TABLE

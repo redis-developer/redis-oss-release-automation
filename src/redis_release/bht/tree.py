@@ -270,24 +270,40 @@ def initialize_tree_and_state(
                 printer = slack_printer
 
                 def slack_tick_handler(_: BehaviourTree) -> None:
-                    printer.add_status(state_syncer.state)
+                    try:
+                        printer.add_status(state_syncer.state)
+                    except Exception:
+                        logger.exception(
+                            "Failed to render Slack status; continuing release"
+                        )
 
                 tree.add_post_tick_handler(slack_tick_handler)
-            except ValueError as e:
-                logger.error(f"Failed to initialize Slack printer: {e}")
+            except Exception:
+                logger.exception(
+                    "Failed to initialize Slack printer; continuing without Slack reporting"
+                )
                 slack_printer = None
 
         try:
             yield (tree, state_syncer)
         finally:
-            if not read_only:
-                state_syncer.state.meta.ephemeral.last_ended_at = datetime.now(
-                    tz=timezone.utc
-                )
-                state_syncer.sync()
-            if slack_printer:
-                slack_printer.add_status(state_syncer.state)
-                slack_printer.stop()
+            try:
+                if not read_only:
+                    state_syncer.state.meta.ephemeral.last_ended_at = datetime.now(
+                        tz=timezone.utc
+                    )
+                    state_syncer.sync()
+                if slack_printer:
+                    try:
+                        slack_printer.add_status(state_syncer.state)
+                    except Exception:
+                        logger.exception("Failed to render final Slack status")
+            finally:
+                if slack_printer:
+                    try:
+                        slack_printer.stop()
+                    except Exception:
+                        logger.exception("Failed to stop Slack printer")
             print_state(state_syncer.state, format=state_output_format)
 
 

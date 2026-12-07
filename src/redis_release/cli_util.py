@@ -105,7 +105,7 @@ def parse_slack_format(slack_format: Optional[str]) -> SlackFormat:
         BadParameter: If format is unknown
     """
     if not slack_format:
-        return SlackFormat.DEFAULT
+        return SlackFormat.TABLE
 
     try:
         return SlackFormat(slack_format.lower())

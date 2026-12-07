@@ -183,7 +183,7 @@ def release(
     slack_format: Optional[str] = typer.Option(
         None,
         "--slack-format",
-        help="Slack message format to use. Available: default, compact",
+        help="Slack message format: table (default), default or compact (legacy; may exceed Slack block limits)",
     ),
     log_file: Optional[str] = typer.Option(
         None,
@@ -253,6 +253,11 @@ def status(
         help="Output format for the console state display",
     ),
     slack: bool = typer.Option(False, "--slack", help="Post status to Slack"),
+    slack_thread_ts: Optional[str] = typer.Option(
+        None,
+        "--slack-thread-ts",
+        help="Parent Slack message timestamp to reply to (requires --slack and --slack-channel-id)",
+    ),
     slack_channel_id: Optional[str] = typer.Option(
         None,
         "--slack-channel-id",
@@ -266,7 +271,7 @@ def status(
     slack_format: Optional[str] = typer.Option(
         None,
         "--slack-format",
-        help="Slack message format to use. Available: default, compact",
+        help="Slack message format: table (default), default or compact (legacy; may exceed Slack block limits)",
     ),
     log_file: Optional[str] = typer.Option(
         None,
@@ -280,6 +285,11 @@ def status(
     ),
 ) -> None:
     """Display release status in console and optionally post to Slack."""
+    if slack_thread_ts and (not slack or not slack_channel_id):
+        raise typer.BadParameter(
+            "requires --slack and --slack-channel-id",
+            param_hint="--slack-thread-ts",
+        )
     setup_logging(log_file=log_file, log_file_level=log_file_level)
     config_path = config_file or "config.yaml"
     config = load_config(config_path)
@@ -303,11 +313,14 @@ def status(
             printer = init_slack_printer(
                 slack_token,
                 slack_channel_id,
+                thread_ts=slack_thread_ts,
                 slack_format=parse_slack_format(slack_format),
             )
-            blocks = printer.make_blocks(state_syncer.state)
-            printer.update_message(blocks)
-            printer.stop()
+            try:
+                blocks = printer.make_blocks(state_syncer.state)
+                printer.update_message(blocks)
+            finally:
+                printer.stop()
 
 
 @app.command()
@@ -421,9 +434,9 @@ def slack_bot(
         help="Only process messages from these channel IDs (can be specified multiple times)",
     ),
     slack_format: str = typer.Option(
-        "default",
+        "table",
         "--slack-format",
-        help="Slack message format: 'default' or 'compact'",
+        help="Slack message format: table (default), default or compact (legacy; may exceed Slack block limits)",
     ),
     log_file: Optional[str] = typer.Option(
         None,

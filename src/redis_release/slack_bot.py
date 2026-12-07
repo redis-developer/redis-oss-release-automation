@@ -69,7 +69,7 @@ class ReleaseBot:
         config_path: Optional[str] = None,
         ignore_channels: Optional[List[str]] = None,
         only_channels: Optional[List[str]] = None,
-        slack_format: SlackFormat = SlackFormat.DEFAULT,
+        slack_format: SlackFormat = SlackFormat.TABLE,
     ) -> None:
         """Initialize the bot.
 
@@ -82,7 +82,7 @@ class ReleaseBot:
             openai_api_key: OpenAI API key for LLM-based command detection
             ignore_channels: List of channel IDs to ignore messages from
             only_channels: List of channel IDs to only process messages from
-            slack_format: Slack message format (DEFAULT or COMPACT)
+            slack_format: Slack message format (TABLE by default; DEFAULT and COMPACT are legacy formats)
         """
         self.reply_in_thread = reply_in_thread
         self.broadcast_to_channel = broadcast_to_channel
@@ -813,7 +813,7 @@ async def run_bot(
     config_path: Optional[str] = None,
     ignore_channels: Optional[List[str]] = None,
     only_channels: Optional[List[str]] = None,
-    slack_format: SlackFormat = SlackFormat.DEFAULT,
+    slack_format: SlackFormat = SlackFormat.TABLE,
 ) -> None:
     """Run the Slack bot.
 
@@ -826,7 +826,7 @@ async def run_bot(
         openai_api_key: OpenAI API key for LLM-based command detection. If None, uses OPENAI_API_KEY env var
         ignore_channels: List of channel IDs to ignore messages from
         only_channels: List of channel IDs to only process messages from
-        slack_format: Slack message format (DEFAULT or COMPACT)
+        slack_format: Slack message format (TABLE by default; DEFAULT and COMPACT are legacy formats)
     """
 
     # Create and start bot
