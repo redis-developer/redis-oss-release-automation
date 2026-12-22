@@ -10,9 +10,12 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v6
 
+      # The version stays inside the uv_build range of packages/kms-gpg, so that
+      # package builds with the backend bundled in uv.
       - name: Install uv
-        run: |
-          curl -LsSf https://astral.sh/uv/install.sh | sh
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.9.4"
 
       - name: Black validation
         run: |
@@ -22,6 +25,11 @@ jobs:
         run: |
           uv run --all-extras mypy .
 
+      - name: Install rpm tools for the kms-gpg rpmsign test
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y rpm
+
       - name: Run tests
         run: |
-          uv run --all-extras pytest src/tests packages/redis-version/tests
+          uv run --all-extras pytest src/tests packages/redis-version/tests packages/kms-gpg/tests

@@ -1,0 +1,31 @@
+# uv ships this backend in its own binary and uses that copy when its version is
+# in this range, so installing with such a uv downloads no build tool from PyPI.
+[build-system]
+requires = ["uv_build>=0.9.4,<0.10.0"]
+build-backend = "uv_build"
+
+[project]
+name = "kms-gpg"
+version = "0.1.0"
+description = "OpenPGP signing with an RSA key held in AWS KMS, a stand-in for gpg in deb-s3 and rpmsign"
+authors = [
+    {name = "Redis Team", email = "team@redis.io"},
+]
+readme = "README.md"
+requires-python = ">=3.9"
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+]
+# Standard library only: the tool runs inside the signing job.
+dependencies = []
+
+[project.scripts]
+kms-gpg = "kms_gpg.cli:main"
