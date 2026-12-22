@@ -8,6 +8,7 @@ resolution-markers = [
 
 [manifest]
 members = [
+    "kms-gpg",
     "redis-release-cli",
     "redis-version",
 ]
@@ -1275,6 +1276,11 @@ wheels = [
 ]
 
 [[package]]
+name = "kms-gpg"
+version = "0.1.0"
+source = { editable = "packages/kms-gpg" }
+
+[[package]]
 name = "markdown-it-py"
 version = "3.0.0"
 source = { registry = "https://pypi.org/simple" }
@@ -2156,6 +2162,7 @@ dev = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "kms-gpg" },
     { name = "types-pyyaml" },
 ]
 
@@ -2188,7 +2195,10 @@ requires-dist = [
 provides-extras = ["dev"]
 
 [package.metadata.requires-dev]
-dev = [{ name = "types-pyyaml", specifier = ">=6.0.12.20250915" }]
+dev = [
+    { name = "kms-gpg", editable = "packages/kms-gpg" },
+    { name = "types-pyyaml", specifier = ">=6.0.12.20250915" },
+]
 
 [[package]]
 name = "redis-version"

@@ -41,10 +41,11 @@ dependencies = [
 ]
 
 [tool.uv.workspace]
-members = ["packages/redis-version"]
+members = ["packages/redis-version", "packages/kms-gpg"]
 
 [tool.uv.sources]
 redis-version = { workspace = true }
+kms-gpg = { workspace = true }
 
 [project.optional-dependencies]
 dev = [
@@ -101,4 +102,5 @@ log_cli_date_format = "%Y-%m-%d %H:%M:%S"
 [dependency-groups]
 dev = [
     "types-pyyaml>=6.0.12.20250915",
+    "kms-gpg",
 ]
